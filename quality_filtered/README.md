@@ -1,20 +1,26 @@
 # quality_filtered/
 
-Games filtered by a learned quality classifier. Source: all ~925 shards in `unfiltered_partitioned/`.
+Games filtered by a learned quality classifier. Source: all 1,113 shards in `unfiltered_partitioned/`
+(HiveMind events 2022-09 through 2026-12-09; ~1.11M games with events).
 
-## How it was created
+## How it was created (rebuilt 2026-12-09 after merging `raw_exports/export_20261209_081718`)
 
-1. **Feature extraction** — 69 per-game features (duration, kill/carry/bless rates, temporal milestones, per-cabinet activity, etc.) computed by `game_quality_classifier/game_quality_features.py`.
+1. **Feature extraction**: 69 per-game features (duration, kill/carry/bless rates, temporal milestones, per-cabinet activity, etc.),
+   `kq quality-features` / `game_quality_classifier/game_quality_features.py` (bit-identical).
 
-2. **Model training** — A LightGBM binary classifier (`num_leaves=127`, `min_child_samples=75`, `lr=0.05`, AUC metric) trained to distinguish `logged_in_games` (positive) from raw `unfiltered_partitioned` (negative). Tournament games excluded to prevent leakage. Trained by `game_quality_classifier/train_quality_classifier.py`; saved to `quality_cache/quality_model.mdl`.
+2. **Model**: the 5-bag LightGBM ensemble from `kq train-quality --bags 5` (AUC 0.924), trained on the pre-merge data
+   (logged-in positives vs unfiltered negatives, tournament games excluded). Lives in KQuity `temporal_quality/cache/quality_model_bag{0..4}.mdl`.
+   The original single model (threshold 0.3643) that built the previous version of this dataset is no longer available.
 
-3. **Scoring** — Every game in `unfiltered_partitioned/` is scored. Cached in `quality_cache/game_scores.parquet`.
+3. **Scoring**: every game in `unfiltered_partitioned/` is scored with the averaged ensemble (`kq quality-score`),
+   cached in KQuity `quality_cache/game_scores.csv` / `.parquet`.
 
-4. **Thresholding** — Keep games with `quality_score >= threshold_99` (0.3643), calibrated so 99% of tournament games pass. The threshold is stored in `quality_cache/threshold.json`.
+4. **Thresholding**: keep games with `quality_score >= threshold_99` (**0.4557**), calibrated so 99% of tournament games pass
+   (`quality_cache/threshold.json`).
 
-5. **Resharding** — Passing games are sorted by `quality_score DESC` and written 1000 per partition to `gameevents_000.csv.gz`, `gameevents_001.csv.gz`, etc.
+5. **Resharding**: passing games sorted by `quality_score DESC`, 1000 per partition (`apply_quality_filter.phase_reshard`).
 
-Script: `game_quality_classifier/apply_quality_filter.py`
+Script: KQuity `refresh_derived_datasets.sh` (also rebuilds `logged_in_games/`).
 
 ## Sorting
 
@@ -22,8 +28,10 @@ Sorted by quality score descending. Partition 000 contains the highest-scored ga
 
 ## Encoding
 
-`encode_datasets.py` converts all partitions into `encoded/all_games.bin` — a compact binary format (~2-3 bytes/event). Games with >60s event gaps or missing gamestart/mapstart are rejected during encoding.
+`kq encode` converts all partitions into `encoded/all_games.bin` (~2-3 bytes/event). Games with >60s event gaps or missing
+gamestart/mapstart are rejected during encoding.
 
 ## Size
 
-~183K games across 183 partitions.
+275,382 games pass (25.2% of 1.09M scored); 275,168 encoded (214 rejected), 276 partitions.
+Previous version (old model, pre-merge data): ~183K games.
