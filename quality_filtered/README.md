@@ -28,7 +28,7 @@ Sorted by quality score descending. Partition 000 contains the highest-scored ga
 
 ## Encoding
 
-`kq encode` converts all partitions into `encoded/all_games.kqg`, the packed games v2 format (columnar, zstd; ~1.8 bytes/event; see KQuity `packed_games.py`). `encoded/all_games.bin` holds the same games in the legacy v1 format (~2.9 bytes/event) and is kept for older code. Games with >60s event gaps or missing
+`kq encode` converts all partitions into `encoded/all_games.kqg`, the packed games v2 format (columnar, zstd; ~1.8 bytes/event; see KQuity `packed_games.py`). Games with >60s event gaps or missing
 gamestart/mapstart are rejected during encoding.
 
 ## Size
